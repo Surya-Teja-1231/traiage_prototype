@@ -1,5 +1,5 @@
 
-name: Deploy Insurance Document Processor
+name: Deploy Insurance Guidelines Processor
 
 on:
   push:
@@ -18,25 +18,12 @@ permissions:
 
 jobs:
   deploy:
-    name: Build and Deploy Lambda
+    name: Build and Deploy Guidelines Lambda
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
-
-      - name: Debug GitHub OIDC Claims
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const token = await core.getIDToken('sts.amazonaws.com');
-            const payload = JSON.parse(
-              Buffer.from(token.split('.')[1], 'base64url').toString()
-            );
-
-            console.log("Issuer:", payload.iss);
-            console.log("Audience:", payload.aud);
-            console.log("Subject:", payload.sub);
 
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v4
@@ -53,21 +40,21 @@ jobs:
 
           docker run --rm \
             --platform linux/arm64 \
+            --entrypoint /bin/sh \
             -v "$PWD":/var/task \
+            -w /var/task \
             public.ecr.aws/lambda/python:3.12 \
-            /bin/sh -c \
-            "pip install -r lambda_functions/document_processor/requirements.txt -t package/"
+            -c "pip install -r lambda_functions/document_processor/requirements.txt -t package/"
 
-          # Copy the new Lambda handler to ZIP root
-          cp lambda_functions/document_processor/lambda_function.py package/
+          # Copy Lambda handler to ZIP root
+          cp lambda_functions/document_processor/lambda_function.py package/lambda_function.py
 
           # Copy shared processing modules
-          cp -r src package/
+          cp -r src package/src
 
       - name: Check Deployment Package Size
         run: |
           SIZE=$(du -sm package | cut -f1)
-
           echo "Uncompressed package size: ${SIZE} MB"
 
           if [ "$SIZE" -gt 250 ]; then
@@ -80,13 +67,11 @@ jobs:
           cd package
           zip -qr ../function.zip .
           cd ..
-
           ls -lh function.zip
 
       - name: Check ZIP Size
         run: |
           SIZE=$(stat -c%s function.zip)
-
           echo "ZIP size: ${SIZE} bytes"
 
           if [ "$SIZE" -gt 52428800 ]; then
@@ -97,20 +82,20 @@ jobs:
       - name: Deploy Lambda
         run: |
           aws lambda update-function-code \
-            --function-name Insurance-Document-Processor \
+            --function-name Insurance-Guidelines-Processor \
             --zip-file fileb://function.zip
 
       - name: Wait for Lambda Update
         run: |
           aws lambda wait function-updated \
-            --function-name Insurance-Document-Processor
+            --function-name Insurance-Guidelines-Processor
 
       - name: Verify Deployment
         run: |
           aws lambda get-function-configuration \
-            --function-name Insurance-Document-Processor \
+            --function-name Insurance-Guidelines-Processor \
             --query '{FunctionName:FunctionName,Runtime:Runtime,Handler:Handler,Architectures:Architectures,LastUpdateStatus:LastUpdateStatus}'
 
       - name: Deployment Complete
         run: |
-          echo "Insurance Document Processor deployed successfully!"
+          echo "Insurance Guidelines Processor deployed successfully!"
