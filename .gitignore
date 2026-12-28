@@ -1,0 +1,15 @@
+# Secrets
+.env
+
+# Python
+venv/
+__pycache__/
+*.pyc
+
+# Generated files
+documents/
+output/
+tests/
+
+# OS files
+.DS_Store

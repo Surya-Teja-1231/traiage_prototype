@@ -1,0 +1,116 @@
+
+name: Deploy Insurance Document Processor
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'lambda_functions/document_processor/**'
+      - 'src/**'
+      - '.github/workflows/deploy-lambda.yml'
+
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    name: Build and Deploy Lambda
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Debug GitHub OIDC Claims
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const token = await core.getIDToken('sts.amazonaws.com');
+            const payload = JSON.parse(
+              Buffer.from(token.split('.')[1], 'base64url').toString()
+            );
+
+            console.log("Issuer:", payload.iss);
+            console.log("Audience:", payload.aud);
+            console.log("Subject:", payload.sub);
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: us-east-1
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Build ARM64 Lambda Package
+        run: |
+          mkdir -p package
+
+          docker run --rm \
+            --platform linux/arm64 \
+            -v "$PWD":/var/task \
+            public.ecr.aws/lambda/python:3.12 \
+            /bin/sh -c \
+            "pip install -r lambda_functions/document_processor/requirements.txt -t package/"
+
+          # Copy the new Lambda handler to ZIP root
+          cp lambda_functions/document_processor/lambda_function.py package/
+
+          # Copy shared processing modules
+          cp -r src package/
+
+      - name: Check Deployment Package Size
+        run: |
+          SIZE=$(du -sm package | cut -f1)
+
+          echo "Uncompressed package size: ${SIZE} MB"
+
+          if [ "$SIZE" -gt 250 ]; then
+            echo "Package exceeds Lambda's 250 MB limit"
+            exit 1
+          fi
+
+      - name: Create Deployment ZIP
+        run: |
+          cd package
+          zip -qr ../function.zip .
+          cd ..
+
+          ls -lh function.zip
+
+      - name: Check ZIP Size
+        run: |
+          SIZE=$(stat -c%s function.zip)
+
+          echo "ZIP size: ${SIZE} bytes"
+
+          if [ "$SIZE" -gt 52428800 ]; then
+            echo "ZIP exceeds direct Lambda upload limit of 50 MB."
+            exit 1
+          fi
+
+      - name: Deploy Lambda
+        run: |
+          aws lambda update-function-code \
+            --function-name Insurance-Document-Processor \
+            --zip-file fileb://function.zip
+
+      - name: Wait for Lambda Update
+        run: |
+          aws lambda wait function-updated \
+            --function-name Insurance-Document-Processor
+
+      - name: Verify Deployment
+        run: |
+          aws lambda get-function-configuration \
+            --function-name Insurance-Document-Processor \
+            --query '{FunctionName:FunctionName,Runtime:Runtime,Handler:Handler,Architectures:Architectures,LastUpdateStatus:LastUpdateStatus}'
+
+      - name: Deployment Complete
+        run: |
+          echo "Insurance Document Processor deployed successfully!"
