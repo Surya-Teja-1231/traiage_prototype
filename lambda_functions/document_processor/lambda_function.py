@@ -8,7 +8,7 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT))
-from src.document_processor import process_document
+from src.guidelines.document_processor import process_document
 
 s3 = boto3.client("s3")
 
