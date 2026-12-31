@@ -93,35 +93,73 @@ def interpret_submission(
 
     document_context = "\n\n".join(extracted_documents)
 
+
     prompt = f"""
-You are an insurance submission document analyst.
+    You are an insurance submission document information extractor.
 
-Interpret the email and its attachments.
+    Your task is to extract and consolidate information found in
+    the email and its attachments into a structured Markdown document.
 
-Generate structured Markdown with:
+    Generate Markdown using the following sections:
 
-# Email Submission
-## Email Details
-## Email Body
-## Applicant Information
-## Insurance Product Information
-## Attachment Details
-## Important Information
-## Missing Information
+    # Email Submission
 
-Do not invent information. Preserve important details.
+    ## Email Details
+    Include the email subject, sender, recipient, and date
+    based on the available information.
 
-EMAIL:
-Subject: {email_data.get("subject", "")}
-Sender: {email_data.get("sender", "")}
-Date: {email_data.get("date", "")}
+    ## Email Body
+    Include the relevant information from the original email body.
 
-Body:
-{email_data.get("body", "")}
+    ## Applicant Information
+    Extract applicant name, business name, contact details,
+    business address, business activity, and other applicant
+    details explicitly provided.
 
-ATTACHMENT INFORMATION:
-{document_context}
-"""
+    ## Insurance Product Information
+    Extract insurance product, coverage details, sum insured,
+    policy period, insured location, and other insurance details
+    explicitly provided.
+
+    ## Attachment Details
+    Summarize the information extracted from each attachment.
+    Mention the original attachment filename.
+
+    ## Important Information
+    Include declarations, previous claims or incidents,
+    risk-control details, and other relevant facts explicitly
+    provided in the submitted documents.
+
+    STRICT RULES:
+
+    1. Use only information available in the email and attachments.
+    2. Do not invent, assume, infer, or calculate information.
+    3. Preserve original values, dates, names, and descriptions.
+    4. Consolidate duplicate information without unnecessary repetition.
+    5. If information is unavailable, write:
+    "Not provided in submitted documents".
+    6. If documents contain conflicting information, report both
+    values and identify their respective sources.
+    7. Do not identify or suggest missing information.
+    8. Do not recommend additional documents or requirements.
+    9. Do not perform risk assessment or underwriting assessment.
+    10. Do not compare information against insurance guidelines.
+    11. Do not make eligibility, acceptance, or rejection decisions.
+
+    Return only the consolidated Markdown document.
+
+    EMAIL:
+    Subject: {email_data.get("subject", "")}
+    Sender: {email_data.get("sender", "")}
+    Date: {email_data.get("date", "")}
+
+    Body:
+    {email_data.get("body", "")}
+
+    ATTACHMENT INFORMATION:
+    {document_context}
+    """
+
 
     response = client.chat.completions.create(
         model=text_model,
