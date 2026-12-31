@@ -2,3 +2,4 @@ extract-msg
 pymupdf==1.26.7
 Groq
 python-docx
+python-dotenv
