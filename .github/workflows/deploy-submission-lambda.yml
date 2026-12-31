@@ -1,0 +1,99 @@
+
+name: Deploy Insurance Submission Preprocessor
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'lambda_functions/submission_preprocessor/**'
+      - 'src/submission/**'
+      - '.github/workflows/deploy-submission-lambda.yml'
+
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    name: Build and Deploy Submission Lambda
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: us-east-1
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Build ARM64 Lambda Package
+        run: |
+          mkdir -p package/src/submission
+
+          docker run --rm \
+            --platform linux/arm64 \
+            --entrypoint /bin/sh \
+            -v "$PWD":/var/task \
+            -w /var/task \
+            public.ecr.aws/lambda/python:3.12 \
+            -c "pip install -r lambda_functions/submission_preprocessor/requirements.txt -t package/"
+
+          cp lambda_functions/submission_preprocessor/lambda_function.py package/lambda_function.py
+
+          cp -r src/submission/. package/src/submission/
+
+      - name: Check Deployment Package Size
+        run: |
+          SIZE=$(du -sm package | cut -f1)
+          echo "Uncompressed package size: ${SIZE} MB"
+
+          if [ "$SIZE" -gt 250 ]; then
+            echo "Package exceeds Lambda's 250 MB limit"
+            exit 1
+          fi
+
+      - name: Create Deployment ZIP
+        run: |
+          cd package
+          zip -qr ../function.zip .
+          cd ..
+          ls -lh function.zip
+
+      - name: Check ZIP Size
+        run: |
+          SIZE=$(stat -c%s function.zip)
+          echo "ZIP size: ${SIZE} bytes"
+
+          if [ "$SIZE" -gt 52428800 ]; then
+            echo "ZIP exceeds direct Lambda upload limit of 50 MB."
+            exit 1
+          fi
+
+      - name: Deploy Lambda
+        run: |
+          aws lambda update-function-code \
+            --function-name Insurance-Submission-Preprocessor \
+            --zip-file fileb://function.zip
+
+      - name: Wait for Lambda Update
+        run: |
+          aws lambda wait function-updated \
+            --function-name Insurance-Submission-Preprocessor
+
+      - name: Verify Deployment
+        run: |
+          aws lambda get-function-configuration \
+            --function-name Insurance-Submission-Preprocessor \
+            --query '{FunctionName:FunctionName,Runtime:Runtime,Handler:Handler,Architectures:Architectures,LastUpdateStatus:LastUpdateStatus}'
+
+      - name: Deployment Complete
+        run: |
+          echo "Insurance Submission Preprocessor deployed successfully!"

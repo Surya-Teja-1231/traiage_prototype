@@ -3,3 +3,5 @@ python-dotenv
 boto3
 groq
 botocore[crt]
+extract-msg
+python-docx
