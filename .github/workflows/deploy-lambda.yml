@@ -7,9 +7,7 @@ on:
       - main
     paths:
       - 'lambda_functions/document_processor/**'
-      - 'src/document_processor.py'
-      - 'src/pdf_extractor.py'
-      - 'src/text_cleaner.py'
+      - 'src/guidelines/**'
       - '.github/workflows/deploy-lambda.yml'
 
   workflow_dispatch:
@@ -39,7 +37,7 @@ jobs:
       - name: Build ARM64 Lambda Package
         run: |
           rm -rf package function.zip
-          mkdir -p package/src
+          mkdir -p package/src/guidelines
 
           docker run --rm \
             --platform linux/arm64 \
@@ -51,9 +49,7 @@ jobs:
 
           cp lambda_functions/document_processor/lambda_function.py package/lambda_function.py
 
-          cp src/document_processor.py package/src/
-          cp src/pdf_extractor.py package/src/
-          cp src/text_cleaner.py package/src/
+          cp -r src/guidelines/. package/src/guidelines/
 
       - name: Check Deployment Package Size
         run: |
