@@ -8,6 +8,7 @@ on:
     paths:
       - 'lambda_functions/submission_preprocessor/**'
       - 'src/submission/**'
+      - 'src/__init__.py'
       - '.github/workflows/deploy-submission-lambda.yml'
 
   workflow_dispatch:
@@ -36,6 +37,7 @@ jobs:
 
       - name: Build ARM64 Lambda Package
         run: |
+          rm -rf package function.zip
           mkdir -p package/src/submission
 
           docker run --rm \
@@ -47,6 +49,10 @@ jobs:
             -c "pip install -r lambda_functions/submission_preprocessor/requirements.txt -t package/"
 
           cp lambda_functions/submission_preprocessor/lambda_function.py package/lambda_function.py
+
+          if [ -f src/__init__.py ]; then
+            cp src/__init__.py package/src/
+          fi
 
           cp -r src/submission/. package/src/submission/
 

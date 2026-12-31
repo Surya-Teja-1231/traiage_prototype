@@ -7,7 +7,9 @@ on:
       - main
     paths:
       - 'lambda_functions/document_processor/**'
-      - 'src/**'
+      - 'src/document_processor.py'
+      - 'src/pdf_extractor.py'
+      - 'src/text_cleaner.py'
       - '.github/workflows/deploy-lambda.yml'
 
   workflow_dispatch:
@@ -36,7 +38,8 @@ jobs:
 
       - name: Build ARM64 Lambda Package
         run: |
-          mkdir -p package
+          rm -rf package function.zip
+          mkdir -p package/src
 
           docker run --rm \
             --platform linux/arm64 \
@@ -46,11 +49,11 @@ jobs:
             public.ecr.aws/lambda/python:3.12 \
             -c "pip install -r lambda_functions/document_processor/requirements.txt -t package/"
 
-          # Copy Lambda handler to ZIP root
           cp lambda_functions/document_processor/lambda_function.py package/lambda_function.py
 
-          # Copy shared processing modules
-          cp -r src package/src
+          cp src/document_processor.py package/src/
+          cp src/pdf_extractor.py package/src/
+          cp src/text_cleaner.py package/src/
 
       - name: Check Deployment Package Size
         run: |

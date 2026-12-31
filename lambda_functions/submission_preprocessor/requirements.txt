@@ -1,4 +1,4 @@
 extract-msg
-PyMuPDF
+pymupdf==1.26.7
 Groq
 python-docx
