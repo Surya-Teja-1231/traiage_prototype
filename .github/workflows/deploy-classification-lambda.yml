@@ -47,7 +47,7 @@ jobs:
             -c "pip install -r lambda_functions/product_classifier/requirements.txt -t package/"
 
           cp lambda_functions/product_classifier/lambda_function.py package/
-          cp src/classification/. package/src/classification/
+          cp -r src/classification/. package/src/classification/
 
       - name: Create Deployment ZIP
         run: |
