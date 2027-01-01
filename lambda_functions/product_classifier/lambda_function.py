@@ -5,6 +5,7 @@ import logging
 
 import boto3
 
+from urllib.parse import unquote_plus
 from src.classification.product_classifier import classify_product
 
 logger = logging.getLogger()
@@ -16,12 +17,7 @@ SOURCE_BUCKET = os.environ["SOURCE_BUCKET"]
 RESULT_BUCKET = os.environ["RESULT_BUCKET"]
 
 
-def lambda_handler(event, context):
-
-    submission_id = event.get("submission_id")
-
-    if not submission_id:
-        raise ValueError("submission_id is required")
+def process_submission(submission_id: str):
 
     logger.info(f"Classifying submission: {submission_id}")
 
@@ -47,7 +43,10 @@ def lambda_handler(event, context):
     s3_client.put_object(
         Bucket=RESULT_BUCKET,
         Key=output_key,
-        Body=json.dumps(classification_result, indent=4).encode("utf-8"),
+        Body=json.dumps(
+            classification_result,
+            indent=4
+        ).encode("utf-8"),
         ContentType="application/json"
     )
 
@@ -58,4 +57,53 @@ def lambda_handler(event, context):
         "classification": classification_result,
         "output_key": output_key,
         "status": "success"
+    }
+
+
+def lambda_handler(event, context):
+
+    results = []
+
+    for record in event.get("Records", []):
+
+        # 1. Read SQS message
+
+        sqs_body = json.loads(record["body"])
+
+        # 2. Read S3 event notification
+
+        for s3_record in sqs_body.get("Records", []):
+
+            bucket = s3_record["s3"]["bucket"]["name"]
+
+            object_key = unquote_plus(
+                s3_record["s3"]["object"]["key"]
+            )
+
+            if bucket != SOURCE_BUCKET:
+                raise ValueError(
+                    f"Unexpected source bucket: {bucket}"
+                )
+
+            if not object_key.startswith("processed/"):
+                logger.warning(
+                    f"Skipping unexpected object: {object_key}"
+                )
+                continue
+
+            if not object_key.endswith("/submission.md"):
+                logger.warning(
+                    f"Skipping unexpected file: {object_key}"
+                )
+                continue
+
+            submission_id = object_key.split("/")[1]
+
+            result = process_submission(submission_id)
+
+            results.append(result)
+
+    return {
+        "statusCode": 200,
+        "results": results
     }
