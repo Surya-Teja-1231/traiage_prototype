@@ -1,0 +1,74 @@
+
+name: Deploy Insurance Product Classifier
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'lambda_functions/product_classifier/**'
+      - 'src/classification/**'
+      - '.github/workflows/deploy-classification-lambda.yml'
+
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: us-east-1
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Build ARM64 Lambda Package
+        run: |
+          rm -rf package function.zip
+          mkdir -p package/src/classification
+
+          docker run --rm \
+            --platform linux/arm64 \
+            --entrypoint /bin/sh \
+            -v "$PWD":/var/task \
+            -w /var/task \
+            public.ecr.aws/lambda/python:3.12 \
+            -c "pip install -r lambda_functions/product_classifier/requirements.txt -t package/"
+
+          cp lambda_functions/product_classifier/lambda_function.py package/
+          cp src/classification/. package/src/classification/
+
+      - name: Create Deployment ZIP
+        run: |
+          cd package
+          zip -qr ../function.zip .
+          cd ..
+
+      - name: Deploy Lambda
+        run: |
+          aws lambda update-function-code \
+            --function-name Insurance-Product-Classifier \
+            --zip-file fileb://function.zip
+
+      - name: Wait for Lambda Update
+        run: |
+          aws lambda wait function-updated \
+            --function-name Insurance-Product-Classifier
+
+      - name: Verify Deployment
+        run: |
+          aws lambda get-function-configuration \
+            --function-name Insurance-Product-Classifier \
+            --query '{FunctionName:FunctionName,Runtime:Runtime,Handler:Handler,LastUpdateStatus:LastUpdateStatus}'
+
